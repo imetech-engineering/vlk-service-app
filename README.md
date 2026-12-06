@@ -4,7 +4,7 @@ Service- en kalibratie-app voor de Vlakkelichtkoepel besturing (RevB) van IMeTec
 Draait in de browser (Chrome op Android of op een pc met Bluetooth), installeerbaar als app en
 bruikbaar zonder internet.
 
-**Openen:** https://imetech-engineering.github.io/vlk-service-app/ (na publicatie)
+**Openen:** https://imetech-engineering.github.io/vlk-service-app/
 
 ## Wat kan het
 
@@ -12,7 +12,9 @@ bruikbaar zonder internet.
 - Eindherkenning kalibreren: 2x open en 2x dicht rijden, bevestigen, klaar
 - Instellingen, afstandsbedieningen en Shelly-gateway koppelen, foutlog, tellers, duurtest
 - Firmware-update via Bluetooth (alleen door IMeTech ondertekende firmware)
-- Demo-stand zonder print
+- Diagnose en advies op de tab Live: uitleg bij elke fout of bijzondere stand, met een knop naar de
+  juiste instelling
+- Demo-stand zonder print (IMeTech-functies in de demo: code `demo`)
 
 ## Verbinden
 
@@ -37,6 +39,9 @@ Geen build nodig: gewone HTML/CSS/JS-modules. Lokaal testen met `python -m http.
 
 - `js/endstop.js` moet 1-op-1 gelijk blijven aan `firmware/src/endstop.c`; test met
   `tools/es_replay_node.mjs` en de replaytest in de firmware-repo.
-- Bij elke release het versienummer in `sw.js` ophogen (anders blijft de oude versie in de cache).
+- Bij elke release het versienummer in `sw.js` en `APP_VERSION` in `js/app.js` ophogen (anders blijft
+  de oude versie in de cache). Een push naar `main` publiceert direct via GitHub Pages.
+- Zet nooit een echte code, pincode of sleutel in deze repo: hij is openbaar. De print controleert
+  alles zelf; de app bevat geen geheimen.
 
 IMeTech Engineering, Aalten

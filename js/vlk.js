@@ -151,6 +151,8 @@ export const ERRNO = {
   1: 'Alleen met IMeTech-code', 13: 'Geen toegang (verkeerde code of te vaak geprobeerd)',
   22: 'Ongeldige waarde', 134: 'Niet ondersteund door deze firmware', 12: 'Geen plaats meer', 2: 'Niet gevonden',
   16: 'Print is bezig (motor loopt of zelftest)',
+  5: 'Geblokkeerd door een fout op de print (zie Diagnose op de tab Live)', 11: 'Nu niet mogelijk, probeer het zo opnieuw',
+  28: 'Accu te laag',
 };
 
 export function hex(bytes) { return [...bytes].map((x) => x.toString(16).padStart(2, '0')).join(''); }
@@ -374,7 +376,8 @@ export class DemoDevice extends EventTarget {
       case OP.ES_SET: this.es[p[0]] = decodeEs(p.slice(1)); return new Uint8Array(0);
       case OP.ES_RESET: this.es[p[0]] = esDefaults(); return new Uint8Array(0);
       case OP.UNLOCK:
-        if (new TextDecoder().decode(p) !== 'imetech-dk') { await new Promise((r) => setTimeout(r, 500)); throw new Error(ERRNO[13]); }
+        // alleen de demo; een echte print controleert de code zelf (hash in de firmware)
+        if (new TextDecoder().decode(p) !== 'demo') { await new Promise((r) => setTimeout(r, 500)); throw new Error(ERRNO[13]); }
         this.role = 2; return new Uint8Array([2]);
       case OP.FACTORY: this.es = [esDefaults(), esDefaults(), esDefaults()]; this.remotes = []; return new Uint8Array(0);
       case OP.STATUS_KEY: this.skey ||= crypto.getRandomValues(new Uint8Array(16)); if (p[0] === 1) this.skey = crypto.getRandomValues(new Uint8Array(16)); return this.skey;

@@ -5,13 +5,13 @@ import { Chart } from './chart.js';
 import { RESULT_NAMES, RESULT_TEXT, RESULT_OK, ES_CALIBRATED, Endstop, esDefaults, replay, suggestEnd, learn } from './endstop.js';
 import {
   VlkDevice, DemoDevice, OP, CMD, ROLE, ROLE_NAMES, ES_SIZE, POS_NAMES, SRC_NAMES, FAULTS, FLAGS, PROFILES, EVL,
-  decodeCfg, encodeCfg, decodeEs, encodeEs, decodeStatus, decodeLog, describeLog, hex, unhex,
+  decodeCfg, encodeCfg, decodeEs, encodeEs, decodeStatus, decodeLog, describeLog, hex, unhex, ERRNO,
 } from './vlk.js';
 import { Smp } from './smp.js';
 import { initEindtest } from './eindtest.js';
 import { gatewayScript, GATEWAY_SCRIPT_VERSION } from './gateway.js';
 
-export const APP_VERSION = '0.3.9'; // gelijk houden met sw.js
+export const APP_VERSION = '0.4.0'; // gelijk houden met sw.js
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const btnHtml = (icon, text) => `${ICON[icon] || ''}<span>${text}</span>`;
@@ -32,6 +32,13 @@ let runOffset = 0;
 let eindtest = null;
 let logEntries = [];
 let fwImage = null;
+let lastBt = null;            // laatst gekozen print, voor opnieuw verbinden zonder keuzelijst
+let userDisc = false;         // verbinding bewust verbroken (geen aanbod om opnieuw te verbinden)
+let motorSeq = 0;             // telt motorstarts: zo ziet de app dat een opdracht niet is uitgevoerd
+let holdForced = false;       // DIP 4 aan: vasthouden staat vast aan
+let holdUser = false;         // eigen keuze voor vasthouden, terug als DIP 4 uit gaat
+let lastProfile = null;       // laatst gezien motorprofiel (DIP 1+2)
+let unlockFails = 0;
 
 // ------------------------------------------------------------------ algemeen
 function snack(text, actionText, action, ms = 5000) {
@@ -61,7 +68,10 @@ async function req(op, payload, quiet = false) {
   try {
     return await dev.request(op, payload);
   } catch (e) {
-    if (!quiet) snack(e.message);
+    if (!quiet) {
+      if (e.message === ERRNO[1] && info?.role !== ROLE.IMETECH) snack(e.message, 'Code invoeren', () => openUnlock(), 8000);
+      else snack(e.message);
+    }
     throw e;
   }
 }
@@ -105,7 +115,7 @@ const labels = {
   'cfg-save': ['save', 'Opslaan op print'], 'cfg-reload': ['download', 'Opnieuw laden'],
   'pin-save': ['key', 'Pincode instellen'], 'sim-apply': ['play', 'Toepassen'],
   'clear-faults': ['reset', 'Fouten wissen'], 'reboot': ['power', 'Print herstarten'],
-  'forget-phones': ['bt', 'Telefoons vergeten'], 'imt-unlock': ['key', 'Ontgrendelen'], 'factory': ['reset', 'Fabrieksinstellingen'],
+  'forget-phones': ['bt', 'Telefoons vergeten'], 'imt-unlock': ['key', 'Ontgrendelen'], 'imt-open': ['key', 'IMeTech-code invoeren'], 'factory': ['reset', 'Fabrieksinstellingen'],
   'skey-show': ['key', 'Sleutel tonen'], 'skey-new': ['reset', 'Nieuwe sleutel'],
   'rem-refresh': ['reset', 'Vernieuwen'],
   'rem-gen': ['key', 'Sleutel maken (gateway)'], 'rem-pair-key': ['plus', 'Koppelen'],
@@ -121,7 +131,11 @@ function setConnected(on) {
   $('btn-connect').innerHTML = on ? btnHtml('x', 'Verbreken') : btnHtml('bt', 'Verbinden');
   $('btn-demo').hidden = on;
   $('conn-sub').textContent = on ? `${dev.name}${dev.demo ? ' (demo)' : ''}` : `Niet verbonden - app ${APP_VERSION}`;
-  if (!on) { info = null; wiz.on = false; renderWiz(); applyRole(); eindtest?.reset(); }
+  if (!on) { info = null; wiz.on = false; renderWiz(); applyRole(); eindtest?.reset(); if ($('unlock-dlg').open) $('unlock-dlg').close(); }
+  $('help-connect').hidden = on;
+  $('hold-mode').checked = holdForced ? holdUser : $('hold-mode').checked;
+  holdForced = false;
+  $('hold-note').hidden = true;
   document.querySelectorAll('main button, main input, main select').forEach((e) => {
     if (!e.closest('#tab-calib') && e.id !== 'win') e.disabled = !on;
   });
@@ -129,6 +143,8 @@ function setConnected(on) {
   $('cal-start').disabled = !on || wiz.on;
   eindtest?.refresh();
   if (typeof renderAb === 'function') renderAb();
+  if (on) cfgDirtyUpdate();
+  renderDiag();
 }
 
 // ------------------------------------------------------------------ rollen
@@ -145,17 +161,44 @@ function applyRole() {
   $('unlock-row').hidden = imt || !dev;
   if (dev) $('conn-sub').textContent = `${dev.name}${dev.demo ? ' (demo)' : ''} - ${ROLE_NAMES[role]}`;
 }
-$('imt-unlock').onclick = async () => {
-  const code = $('imt-code').value;
-  if (code.length < 4 || code.length > 32) { snack('Code: 4 tot 32 tekens'); return; }
+// IMeTech-code in een eigen venster bovenaan het scherm: Enter (of Ga op het toetsenbord) ontgrendelt
+// direct, de knop blijft boven het toetsenbord in beeld. De code wordt nergens bewaard.
+function openUnlock() {
+  if (!dev) { snack('Verbind eerst met de print'); return; }
+  if (info?.role === ROLE.IMETECH) { snack('IMeTech-functies zijn al ontgrendeld'); return; }
   $('imt-code').value = '';
+  $('imt-code').placeholder = dev.demo ? 'Demo: de code is demo' : 'IMeTech-code';
+  $('imt-code').type = 'password';
+  $('imt-show').checked = false;
+  $('unlock-err').hidden = true;
+  $('unlock-dlg').showModal();
+  $('imt-code').focus();
+}
+$('imt-open').onclick = () => openUnlock();
+$('imt-cancel').onclick = () => $('unlock-dlg').close();
+$('unlock-dlg').addEventListener('close', () => { $('imt-code').value = ''; });
+$('imt-show').onchange = () => { $('imt-code').type = $('imt-show').checked ? 'text' : 'password'; };
+$('unlock-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const code = $('imt-code').value;
+  const err = (t) => { $('unlock-err').textContent = t; $('unlock-err').hidden = false; $('imt-code').focus(); };
+  if (code.length < 4 || code.length > 32) { err('De code heeft 4 tot 32 tekens.'); return; }
+  $('imt-unlock').disabled = true;
   try {
     const r = await req(OP.UNLOCK, new TextEncoder().encode(code), true);
-    info.role = r[0] ?? ROLE.IMETECH;
+    if (info) info.role = r[0] ?? ROLE.IMETECH;
+    unlockFails = 0;
+    $('unlock-dlg').close();
     applyRole();
     snack('IMeTech-functies ontgrendeld tot de verbinding stopt');
-  } catch (e) { snack(e.message); }
-};
+  } catch (ex) {
+    $('imt-code').value = '';
+    unlockFails++;
+    err(`${ex.message}. ${unlockFails >= 3 ? 'Na 3 fouten blokkeert de print de code: verbreek de verbinding en verbind opnieuw.' : 'Controleer de code (hoofdletters tellen mee) en probeer opnieuw.'}`);
+  } finally {
+    $('imt-unlock').disabled = false;
+  }
+});
 $('factory').onclick = async () => {
   if (!(await confirmDlg('Instellingen, kalibratie en koppelingen terugzetten naar de fabriekstoestand? Tellers, foutlog en pincode blijven. Dit kun je niet ongedaan maken; exporteer eventueel eerst de kalibratie.', 'Terugzetten'))) return;
   await req(OP.FACTORY);
@@ -168,21 +211,37 @@ $('forget-phones').onclick = async () => {
   if (!(await confirmDlg('Alle gekoppelde telefoons vergeten? Daarna koppelt elke telefoon opnieuw met de pincode van het label. De verbinding wordt verbroken.', 'Vergeten'))) return;
   await req(OP.FORGET_PHONES);
   snack('Telefoons vergeten');
+  userDisc = true;
   dev?.disconnect();
 };
 
 async function onConnected() {
+  const me = dev;
+  userDisc = false;
+  unlockFails = 0;
+  lastBt = dev.dev || null;
+  lastProfile = null;
+  esDevice = [null, null, null];   // kalibratie van een vorige print niet laten staan
+  esEdit = [null, null, null];
+  status = null;
   setConnected(true);
   dev.addEventListener('status', (e) => {
     status = e.detail;
     if (!status.dir) restPos = status.pos;
+    onProfile();
     renderStatus();
     syncSimDip();
   });
   dev.addEventListener('samples', (e) => onSamples(e.detail));
   dev.addEventListener('motor', (e) => onMotor(e.detail));
   dev.addEventListener('text', (e) => onText(e.detail));
-  dev.addEventListener('disconnected', () => { snack('Verbinding verbroken'); dev = null; setConnected(false); });
+  dev.addEventListener('disconnected', () => {
+    if (dev !== me) return;   // melding van een oude verbinding
+    dev = null;
+    setConnected(false);
+    if (userDisc || !lastBt) snack('Verbinding verbroken');
+    else snack('Verbinding met de print verbroken', 'Opnieuw verbinden', () => reconnect(), 20000);
+  });
   try {
     const i = await req(OP.INFO);
     const td = new TextDecoder();
@@ -195,19 +254,52 @@ async function onConnected() {
     applyRole();
     await loadCfg();
     await loadEs(info.profile);
+    lastProfile = info.profile;
     status = decodeStatus(await req(OP.STATUS));
     restPos = status.pos;
+    onProfile();
     renderStatus();
     await req(OP.STREAM, new Uint8Array([1]));
     loadRemotes();
     loadCounters();
   } catch (e) {
     console.error(e);
+    if (dev === me) snack(`Gegevens van de print laden lukte niet (${e.message}). Verbreek de verbinding en verbind opnieuw.`, null, null, 10000);
+  }
+}
+
+// DIP 1+2 omgezet terwijl de app verbonden is: de kalibratie van het nieuwe profiel ophalen
+function onProfile() {
+  if (!info || !status || lastProfile === null || status.profile === lastProfile) return;
+  const pr = status.profile;
+  lastProfile = pr;
+  info.profile = pr;
+  snack(`DIP 1+2 gewijzigd: profiel ${PROFILES[pr] || pr}. Elk profiel heeft een eigen kalibratie.`, null, null, 8000);
+  if (wiz.on) { wiz.on = false; renderWiz(); }
+  if (esDevice[pr] && !sameEs(esDevice[pr], esEdit[pr])) renderCal();   // niet-opgeslagen wijziging laten staan
+  else loadEs(pr).catch(() => {});
+}
+
+// Opnieuw verbinden met dezelfde print zonder keuzelijst. Lukt zolang het servicevenster open is.
+async function reconnect() {
+  if (dev || !lastBt) return;
+  snack('Opnieuw verbinden...', null, null, 15000);
+  const d = new VlkDevice();
+  try {
+    await Promise.race([d.open(lastBt), new Promise((_, rej) => { setTimeout(() => rej(new Error('time-out')), 12000); })]);
+    if (dev) return;
+    dev = d;
+    await onConnected();
+    snack('Weer verbonden');
+  } catch {
+    if (dev === d) return;
+    try { lastBt.gatt.disconnect(); } catch { /* was niet verbonden */ }
+    if (!dev) snack('Opnieuw verbinden lukt niet. Druk de servicetoets op de print in (2 piepjes) en tik op Verbinden.', null, null, 12000);
   }
 }
 
 $('btn-connect').onclick = async () => {
-  if (dev) { dev.disconnect(); return; }
+  if (dev) { userDisc = true; dev.disconnect(); return; }
   if (navigator.brave) { snack('Brave blokkeert Bluetooth voor websites. Open de app in Chrome (Android of pc).', null, null, 10000); return; }
   if (!navigator.bluetooth) { snack('Web Bluetooth werkt hier niet. Gebruik Chrome op Android of op de pc.'); return; }
   try {
@@ -252,8 +344,18 @@ function renderStatus() {
   const c = el('div', 'card'); c.style.gridColumn = '1 / -1';
   c.innerHTML = `<div class="k">Stand</div><div class="s">${flags}</div><div class="s">DIP ${[0, 1, 2, 3].map((i) => (s.dip >> i) & 1).join(' ')}, inschakelduur ${s.duty}%, scanprofiel P${s.scan}, ${s.nrem} afstandsbediening(en), RSSI ${s.rssi} dBm, aan ${Math.floor(s.uptime / 60)} min</div>`;
   cards.append(c);
-  if (s.flags & FLAGS.DEADMAN) $('hold-mode').checked = true;
-  if (!duurBusy) $('duur-on').checked = !!(s.flags & FLAGS.DUURTEST);
+  // DIP 4 (dodemans): vasthouden staat vast aan. Eén keer zetten in plaats van elke statusmelding,
+  // anders springt het vinkje steeds terug terwijl je het probeert uit te zetten.
+  const dm = !!(s.flags & FLAGS.DEADMAN);
+  if (dm !== holdForced) {
+    const hm = $('hold-mode');
+    if (dm) { holdUser = hm.checked; hm.checked = true; } else hm.checked = holdUser;
+    hm.disabled = dm;
+    $('hold-note').hidden = !dm;
+    holdForced = dm;
+  }
+  if (!duurBusy && document.activeElement !== $('duur-on')) $('duur-on').checked = !!(s.flags & FLAGS.DUURTEST);
+  renderDiag();
 }
 
 // ------------------------------------------------------------------ grafiek en opnames
@@ -275,6 +377,7 @@ function onSamples({ t0, ma }) {
 
 function onMotor({ ev, arg }) {
   if (ev === 1) {
+    motorSeq++;
     runOffset = nowMs();
     const closing = arg === 1;
     run = { id: runSeq++, closing, profile: status?.profile ?? 0, samples: [], start: new Date(), result: null,
@@ -349,8 +452,34 @@ function motorButton(id, cmd) {
   };
   b.addEventListener('pointerup', release);
   b.addEventListener('pointercancel', release);
-  b.addEventListener('click', () => { if (!$('hold-mode').checked || cmd === CMD.STOP) req(OP.CMD, new Uint8Array([cmd])).catch(() => {}); });
+  b.addEventListener('click', () => { if (!$('hold-mode').checked || cmd === CMD.STOP) sendCmd(cmd).catch(() => {}); });
   b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+// OPEN/DICHT sturen en controleren dat de motor ook echt start. De print antwoordt altijd "ok" en
+// weigert daarna met 3 piepjes; zonder deze controle blijft onduidelijk waarom er niets gebeurt.
+async function sendCmd(cmd, calibrate = false) {
+  await req(OP.CMD, new Uint8Array(calibrate ? [cmd, 1] : [cmd]));
+  clearTimeout(sendCmd.t);
+  if (cmd === CMD.STOP) return;
+  const seq = motorSeq;
+  const me = dev;
+  sendCmd.t = setTimeout(() => {
+    if (dev !== me || motorSeq !== seq || status?.dir) return;
+    whyNotStarted(cmd);
+  }, 2000 + (cfg?.reverse_pause_ms || 0));
+}
+function whyNotStarted(cmd) {
+  const s = status;
+  if (!s) return;
+  let why = '';
+  if (s.flags & FLAGS.SELFTEST) why = 'de eindtest is actief';
+  else if (s.faults & FB.TEMP) why = 'de temperatuur is te hoog';
+  else if (s.faults & FB.AFTER_STOP) why = 'fout "Stroom na STOP" blokkeert alle bewegingen';
+  else if (s.flags & FLAGS.DEADMAN) why = 'DIP 4 (dodemans) staat aan, de print rijdt alleen zolang je een knop vasthoudt';
+  else if (cmd === CMD.OPEN && (s.flags & FLAGS.ACCU_LOW)) why = 'de accu is te laag voor OPEN';
+  else if (cmd === CMD.OPEN && (s.faults & FB.DUTY)) why = 'de inschakelduur van de motor is bereikt';
+  if (wiz.on && wiz.phase === 'running') { wiz.phase = 'ready'; wiz.expect = null; renderWiz(); }
+  snack(why ? `De motor start niet: ${why}.` : 'De print heeft de motor niet gestart (3 piepjes = geweigerd).', 'Uitleg', () => showDiag(), 9000);
 }
 motorButton('b-open', CMD.OPEN);
 motorButton('b-stop', CMD.STOP);
@@ -579,7 +708,7 @@ async function wizRun(cmd, calibrate) {
   wizChart.windowMs = 30000;
   renderWiz();
   try {
-    await req(OP.CMD, new Uint8Array([cmd, calibrate ? 1 : 0]));
+    await sendCmd(cmd, calibrate);
   } catch { wiz.phase = 'ready'; renderWiz(); }
 }
 
@@ -604,6 +733,10 @@ function wizOnRun(r) {
 }
 
 function wizStart() {
+  if (status && (status.flags & FLAGS.DEADMAN)) {
+    snack('Kalibreren kan niet met DIP 4 (dodemans) aan: de motor moet zelf uitlopen tot de eindstand. Zet DIP 4 uit en start opnieuw.', null, null, 10000);
+    return;
+  }
   Object.assign(wiz, { on: true, step: status?.pos === 2 ? 1 : 0, phase: 'ready', runs: [], cand: null, learned: null });
   renderWiz();
   $('wiz').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -721,19 +854,44 @@ function renderCfg() {
     l.append(inp);
     f.append(l);
   }
-  $('duur-int').value = cfg.duurtest_interval_s;
+  if (document.activeElement !== $('duur-int')) $('duur-int').value = cfg.duurtest_interval_s;
+  cfgDirtyUpdate();
 }
+// Gewijzigde velden markeren; de balk met Opslaan blijft onderin beeld
+function cfgDirtyUpdate() {
+  let n = 0;
+  $('cfg-form').querySelectorAll('[data-key]').forEach((i) => {
+    const ch = !!cfg && (i.value === '' || Number(i.value) !== cfg[i.dataset.key]);
+    i.classList.toggle('changed', ch);
+    if (ch) n++;
+  });
+  $('cfg-dirty').hidden = !n;
+  $('cfg-dirty').textContent = n ? `${n} instelling${n > 1 ? 'en' : ''} gewijzigd, nog niet op de print opgeslagen` : '';
+}
+$('cfg-form').addEventListener('input', cfgDirtyUpdate);
+$('cfg-form').addEventListener('change', cfgDirtyUpdate);
+$('cfg-form').addEventListener('submit', (e) => e.preventDefault());
 
 async function loadCfg() { cfg = decodeCfg(await req(OP.CFG_GET)); renderCfg(); }
-$('cfg-reload').onclick = () => loadCfg().then(() => snack('Instellingen geladen'));
+$('cfg-reload').onclick = () => loadCfg().then(() => snack('Instellingen opnieuw van de print geladen'));
 $('cfg-save').onclick = async () => {
+  if (!cfg) return;
   const c = { ...cfg };
+  // een leeg of ongeldig veld niet stil als 0 opslaan
+  const bad = [...$('cfg-form').querySelectorAll('[data-key]')].find((i) => i.value.trim() === '' || !Number.isInteger(Number(i.value)) || Number(i.value) < 0);
+  if (bad) { goTo('settings', bad); snack('Vul hier een heel getal in (0 of hoger)'); return; }
   $('cfg-form').querySelectorAll('[data-key]').forEach((i) => { c[i.dataset.key] = Number(i.value); });
-  if (c.accu_release_mv <= c.accu_block_mv) { snack('Vrijgeven moet hoger zijn dan blokkeren'); return; }
-  if (c.deadman_timeout_ms < 500 || c.deadman_timeout_ms > 3000) { snack('Dodemans-tijd moet tussen 500 en 3000 ms liggen'); return; }
+  if (c.accu_release_mv <= c.accu_block_mv) { goCfg('accu_release_mv'); snack('Vrijgeven moet hoger zijn dan blokkeren'); return; }
+  if (c.deadman_timeout_ms < 500 || c.deadman_timeout_ms > 3000) { goCfg('deadman_timeout_ms'); snack('Dodemans-tijd moet tussen 500 en 3000 ms liggen'); return; }
   const prev = cfg;
-  await req(OP.CFG_SET, encodeCfg(c));
+  try {
+    await req(OP.CFG_SET, encodeCfg(c), true);
+  } catch (e) {
+    snack(e.message === ERRNO[22] ? 'De print weigert deze instellingen: een waarde ligt buiten het toegestane bereik. Er is niets opgeslagen.' : e.message, null, null, 8000);
+    return;
+  }
   cfg = c;
+  cfgDirtyUpdate();
   snack('Instellingen opgeslagen', 'Ongedaan maken', async () => { await req(OP.CFG_SET, encodeCfg(prev)); cfg = prev; renderCfg(); snack('Vorige instellingen teruggezet'); });
 };
 $('pin-save').onclick = async () => {
@@ -1160,6 +1318,7 @@ $('fw-go').onclick = async () => {
   prog.hidden = false;
   $('fw-go').disabled = true;
   try {
+    userDisc = true;   // de herstart na de upload is geen storing; afterUpdate verbindt zelf opnieuw
     await req(OP.STREAM, new Uint8Array([0]), true).catch(() => {});
     const smp = new Smp(dev.server);
     await smp.open();
@@ -1216,6 +1375,192 @@ async function afterUpdate(btDev, want) {
     snack(`Update niet gelukt: de print draait ${fw} in plaats van ${want} (image geweigerd of teruggezet).`, null, null, 20000);
   }
 }
+
+// ------------------------------------------------------------------ diagnose en advies
+// Zet de status van de print om in gewone taal: wat is er aan de hand, wat kun je doen, en een
+// knop die naar de juiste instelling springt. Alleen uitleg: alle bewaking zit in de print zelf.
+const FB = { BLOCKED: 1, TIMEOUT: 2, AFTER_STOP: 4, NO_CURRENT: 8, ACCU_LOW: 16, RAIN_MISSING: 32, DUTY: 64,
+  IMPLAUSIBLE: 128, TEMP: 256, SENSOR: 512, WATCHDOG: 1024 };
+const fmtV = (mv) => `${(mv / 1000).toFixed(2).replace('.', ',')} V`;
+
+// Snelkoppeling: tab openen, naar het doel scrollen en het even laten oplichten
+function goTo(tab, target) {
+  showTab(tab);
+  const e = typeof target === 'string' ? document.querySelector(target) : target;
+  if (!e) return;
+  const d = e.closest('details');
+  if (d) d.open = true;
+  const box = e.closest('label') || e;
+  requestAnimationFrame(() => {
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    box.classList.remove('flash');
+    void box.offsetWidth;
+    box.classList.add('flash');
+    setTimeout(() => box.classList.remove('flash'), 2600);
+  });
+}
+function goCfg(key) { goTo('settings', `#cfg-form [data-key=${key}]`); }
+function showDiag() { showTab('live'); ($('diag').hidden ? $('cards') : $('diag')).scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function playLastRun() { if (!runs.length) return; showTab('calib'); $('rp-run').value = String(runs[0].id); doReplay(); $('rp-chart').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+
+function diagItems() {
+  const s = status;
+  if (!s || !dev) return [];
+  const out = [];
+  const add = (id, sev, title, text, actions = []) => out.push({ id, sev, title, text, actions: actions.filter(Boolean) });
+  const c = cfg || {};
+  const pr = s.profile;
+  const p = esDevice[pr];
+  const A = {
+    clear: ['Fouten wissen', () => $('clear-faults').click()],
+    sens: ['Gevoeligheid', () => goTo('calib', '#cal-sens')],
+    cal: ['Kalibratie', () => goTo('calib', '#cal-state')],
+    play: runs.length ? ['Laatste rit afspelen', playLastRun] : null,
+    log: ['Foutlog', () => { showTab('log'); $('log-load').click(); }],
+    cfg: (label, key) => [label, () => goCfg(key)],
+  };
+  const f = s.faults;
+  if (f & FB.AFTER_STOP) {
+    add('f4', 'err', 'Stroom na STOP: alle bewegingen geblokkeerd',
+      'Na het stoppen liep er nog meer dan 100 mA. Mogelijk kleeft een relais of klopt de stroommeting niet. Maak de print spanningsloos en controleer de bedrading van M1. Komt het terug, exporteer dan het foutlog en neem contact op met IMeTech.',
+      [A.log, A.clear]);
+  }
+  if (f & FB.TEMP) {
+    add('f256', 'err', `Temperatuur te hoog (processor ${s.die} °C)`,
+      `Boven ${c.temp_max_c ?? '?'} °C start de print geen motor. Laat de print afkoelen; de melding verdwijnt vanzelf.`,
+      [A.cfg('Temperatuurgrens', 'temp_max_c')]);
+  }
+  if (f & FB.BLOCKED) {
+    add('f1', 'err', 'Blokkade of te vroeg gestopt',
+      'De motorstroom was te hoog, of de motor schakelde ruim voor de geleerde looptijd af. Controleer of de koepel klemt of dat er iets in de weg zit. Is er niets aan de hand, speel dan de rit af en zet de gevoeligheid lager of kalibreer opnieuw. De melding verdwijnt na een rit die goed in de eindstand komt.',
+      [A.play, A.sens, A.cal, A.clear]);
+  }
+  if (f & FB.TIMEOUT) {
+    add('f2', 'err', 'Maximale looptijd bereikt',
+      'De motor schakelde niet zelf af binnen de toegestane tijd (zonder kalibratie 120 s, met kalibratie 1,5x de geleerde looptijd plus 5 s). Controleer of de koepel de eindstand haalt en of de motor daar zelf afschakelt. Is de looptijd veranderd (andere motor of slag), kalibreer dan opnieuw.',
+      [A.play, A.cal, A.clear]);
+  }
+  if (f & FB.NO_CURRENT) {
+    add('f8', 'err', 'Geen motorstroom',
+      'De print stuurde de motor aan vanuit de andere eindstand, maar er liep geen stroom. Controleer of de motor op M1 is aangesloten en of de stekker en bedrading goed zitten. De melding verdwijnt na een rit die goed in de eindstand komt.',
+      [A.play, A.clear]);
+  }
+  if (f & FB.IMPLAUSIBLE) {
+    if (!(s.dip & 1) && (s.dip & 2)) {
+      add('f128', 'err', 'DIP-stand 1 uit / 2 aan bestaat niet',
+        'Deze stand is gereserveerd; de print gedraagt zich nu als 1 motor. Zet DIP 1 en 2 goed: beide uit = 1 motor, alleen 1 aan = twinmotor, beide aan = 3 motoren + M-COM. Wis daarna de fouten.',
+        [A.clear]);
+    } else {
+      const ref = p && isCal(p) ? ` (OPEN ${p.run_ma[0]} mA, DICHT ${p.run_ma[1]} mA)` : '';
+      add('f128', 'err', 'Loopstroom past niet bij de DIP-stand',
+        `De gemeten loopstroom was minder dan de helft of meer dan het dubbele van de kalibratie van profiel "${PROFILES[pr] || pr}"${ref}. Controleer of DIP 1 en 2 passen bij het aantal motoren. Klopt de DIP-stand, dan hoort de kalibratie bij een andere motor of last: kalibreer dit profiel opnieuw. De melding blijft staan tot je de fouten wist.`,
+        [A.play, A.cal, A.clear]);
+    }
+  }
+  if (f & FB.SENSOR) {
+    add('f512', 'err', 'Nulpunt stroomsensor buiten bereik',
+      'De stroomsensor gaf in rust geen geldige waarde; de eindherkenning is dan niet betrouwbaar. Herstart de print en probeer opnieuw. Komt het terug, dan is het een fout in de print: exporteer het foutlog en neem contact op met IMeTech.',
+      [A.log, A.clear]);
+  }
+  if ((f & FB.ACCU_LOW) || (s.flags & FLAGS.ACCU_LOW)) {
+    add('f16', 'warn', `Accu te laag (${fmtV(s.accu)})`,
+      `De print beperkt de bediening (OPEN is geblokkeerd) tot de accu in rust weer boven ${c.accu_release_mv ? fmtV(c.accu_release_mv) : '?'} komt; blokkeren gebeurt onder ${c.accu_block_mv ? fmtV(c.accu_block_mv) : '?'}. Laad de accu en controleer lader of zonnepaneel. Passen de drempels niet bij het accutype, pas ze dan aan.`,
+      [A.cfg('Accudrempels', 'accu_block_mv'), A.cfg('Accutype', 'accu_type')]);
+  }
+  if (f & FB.DUTY) {
+    add('f64', 'warn', `Inschakelduur motor bereikt (${s.duty}%)`,
+      `De motor heeft langer dan ${c.duty_max_s ?? '?'} s gedraaid binnen ${c.duty_window_s ?? '?'} s. OPEN is geblokkeerd tot hij is afgekoeld; DICHT en STOP werken wel. Wachten is genoeg, de melding verdwijnt vanzelf.`,
+      [A.cfg('Inschakelduur', 'duty_max_s')]);
+  }
+  if (f & FB.RAIN_MISSING) {
+    add('f32', 'warn', 'Regensensor niet gevonden',
+      'Bij de instellingen staat dat er een regensensor is, maar de print ziet hem niet. Sluit de RS12 aan en controleer de bedrading. Hoort er geen regensensor bij, zet dan "Regensensor aanwezig" op nee.',
+      [A.cfg('Regensensor aanwezig', 'rain_present'), A.clear]);
+  }
+  if (f & FB.WATCHDOG) {
+    add('f1024', 'warn', 'Herstart door de watchdog',
+      'De print is vastgelopen en heeft zichzelf herstart. Exporteer het foutlog (CSV) en stuur het naar IMeTech.',
+      [A.log, A.clear]);
+  }
+  const known = Object.values(FB).reduce((a, b) => a | b, 0);
+  if (f & ~known) add('fx', 'warn', `Onbekende foutcode 0x${(f & ~known).toString(16)}`, 'Deze app kent de melding niet. Werk de app bij (pagina herladen met internet) of neem contact op met IMeTech.', [A.log]);
+
+  // geen fout, wel goed om te weten
+  if (info && (info.esN !== ES_SIZE || info.esVer !== 2)) {
+    add('ver', 'warn', 'App en firmware passen niet bij elkaar', 'De firmware gebruikt een andere versie van de eindherkenning dan deze app. Kalibreren en afspelen kloppen dan niet. Werk de app bij (pagina herladen met internet).');
+  }
+  if (s.flags & FLAGS.SELFTEST) add('st', 'info', 'Eindtest actief', 'Tijdens de eindtest doet de print niets automatisch en reageert hij niet op OPEN en DICHT. Rond de eindtest af of breek hem af (tab Eindtest).');
+  if (s.flags & FLAGS.DUURTEST) {
+    add('duur', 'warn', 'Duurtest staat aan',
+      `De koepel gaat vanzelf open en dicht, elke ${c.duurtest_interval_s ?? '?'} s, ook na een herstart. Zet de duurtest uit voordat je de installatie verlaat.`,
+      [['Duurtest', () => goTo('log', '#duur-on')]]);
+  }
+  if (s.pos === 3) {
+    add('unc', 'warn', 'Dicht, maar niet bevestigd',
+      `De motor schakelde bij DICHT af zonder de stroomstijging die bij de eindstand hoort. Controleer of de koepel echt dicht is.${c.confirm_retry_s ? ` De print stuurt na ${c.confirm_retry_s} s zelf nog een keer DICHT.` : ''} Sluit hij wel goed en zie je dit vaker, zet dan de gevoeligheid lager of kalibreer opnieuw.`,
+      [A.play, A.sens, A.cal]);
+  }
+  if (p && !isCal(p)) {
+    add('nocal', 'info', `Eindherkenning nog niet gekalibreerd (${PROFILES[pr] || pr})`,
+      'De print herkent de eindstand nu alleen aan het wegvallen van de stroom. Na het kalibreren (2x open en 2x dicht) herkent hij ook obstakels en een te vroege stop.',
+      [['Naar kalibratie', () => goTo('calib', '#cal-start')]]);
+  }
+  if (p && esEdit[pr] && !sameEs(p, esEdit[pr])) {
+    add('caldirty', 'info', 'Kalibratie of gevoeligheid gewijzigd, nog niet opgeslagen', 'De print werkt nog met de oude waarden tot je ze opslaat.', [['Naar opslaan', () => goTo('calib', '#cal-save')]]);
+  }
+  if (s.flags & FLAGS.DEADMAN) {
+    add('dm', 'info', 'Dodemansbediening aan (DIP 4)',
+      `OPEN en DICHT werken alleen zolang een knop wordt vastgehouden; loslaten is STOP. Via de Shelly-gateway werkt dan alleen STOP, en kalibreren kan niet. Automatisch sluiten (regen, accu) staat ${c.autoclose_deadman ? 'aan, met 5 s waarschuwing' : 'uit'}.`,
+      [A.cfg('Automatisch sluiten', 'autoclose_deadman')]);
+  }
+  if (s.rain === 2) {
+    add('rain2', 'info', 'Regensensor tijdelijk uit',
+      `De koepel is open gezet terwijl het regende. De sensor is uit om stroom te sparen en kijkt opnieuw ${c.rain_recheck_min ? `elke ${c.rain_recheck_min} min` : 'bij de volgende OPEN'}. Zolang sluit de koepel niet vanzelf bij regen.`,
+      [A.cfg('Regeninstellingen', 'rain_heat_s')]);
+  } else if (s.rain === 1) {
+    add('rain1', 'info', 'Regensensor meldt nat', 'De print sluit de koepel automatisch bij regen. Met DIP 4 (dodemans) aan alleen als "Automatisch sluiten met DIP 4" aan staat.');
+  }
+  if (s.nrem === 0) add('norem', 'info', 'Geen afstandsbediening gekoppeld', 'Koppel een Shelly-knop of de gateway op de tab Bediening.', [['Naar koppelen', () => goTo('remotes', '#ab-root')]]);
+  return out;
+}
+
+let diagKey = '';
+function renderDiag() {
+  const items = diagItems();
+  const key = JSON.stringify(items.map((i) => [i.id, i.title, i.text, i.actions.map((a) => a[0])]));
+  $('diag').hidden = !items.length;
+  if (key === diagKey) return;   // niet elke seconde opnieuw opbouwen: anders mis je een tik op een knop
+  diagKey = key;
+  const box = $('diag-list');
+  box.innerHTML = '';
+  const nErr = items.filter((i) => i.sev === 'err').length;
+  $('diag-count').textContent = nErr ? `${nErr} fout${nErr > 1 ? 'en' : ''}` : '';
+  for (const it of items) {
+    const d = el('div', `diag-item ${it.sev}`);
+    const t = el('div', 't'); t.textContent = it.title;
+    const x = el('div', 'd'); x.textContent = it.text;
+    d.append(t, x);
+    if (it.actions.length) {
+      const row = el('div', 'row wrap');
+      for (const [label, fn] of it.actions) { const b = el('button', 'ghost'); b.textContent = label; b.onclick = fn; row.append(b); }
+      d.append(row);
+    }
+    box.append(d);
+  }
+}
+
+// Enter (of Ga/Klaar op het schermtoetsenbord) in een invoerveld doet hetzelfde als de knop ernaast
+function onEnter(inputId, btnId) {
+  $(inputId).addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    e.target.blur();
+    if (!$(btnId).disabled) $(btnId).click();
+  });
+}
+onEnter('pin', 'pin-save');
+onEnter('rem-key', 'rem-pair-key');
+onEnter('duur-int', 'duur-save');
 
 // ------------------------------------------------------------------ start
 $('app-ver').textContent = `App-versie ${APP_VERSION}`;

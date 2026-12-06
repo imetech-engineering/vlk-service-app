@@ -32,7 +32,30 @@
   <main>
     <!-- Live -->
     <section id="tab-live" class="tab">
+      <div class="panel" id="help-connect">
+        <h3>Verbinden met de print</h3>
+        <ol class="steps">
+          <li>Druk de <b>servicetoets</b> op de print in. Je hoort 2 piepjes; het servicevenster staat 5 minuten open.</li>
+          <li>Tik rechtsboven op <b>Verbinden</b> en kies de print (<b>VLK-...</b>, de naam staat op het label).</li>
+          <li>Vraagt de telefoon om te koppelen? Vul de <b>pincode van het label</b> in.</li>
+        </ol>
+        <details>
+          <summary>Lukt het niet?</summary>
+          <ul class="steps">
+            <li><b>De print staat niet in de lijst:</b> het servicevenster is dicht (druk de servicetoets opnieuw in), Bluetooth staat uit, of op Android staat Locatie uit. Blijf binnen een paar meter van de print.</li>
+            <li><b>De pincode wordt geweigerd:</b> na 3 fouten sluit het servicevenster; druk de servicetoets opnieuw in. Blijft het misgaan, verwijder dan <b>VLK-...</b> bij de Bluetooth-apparaten van de telefoon of pc en verbind opnieuw.</li>
+            <li><b>Koppel alleen via Verbinden in deze app</b>, niet via de Bluetooth-instellingen van de telefoon of Windows. Anders houdt het systeem de verbinding vast en vindt de app de print niet.</li>
+            <li><b>Geen Verbinden-venster:</b> gebruik Chrome of Edge op Android of op een pc met Bluetooth. iPhone, Safari, Firefox en Brave werken niet.</li>
+            <li><b>De verbinding valt weg:</b> tik op <b>Opnieuw verbinden</b> in de melding. Lukt dat niet, druk dan de servicetoets in en tik op Verbinden.</li>
+            <li><b>Eerst kijken zonder print?</b> Tik op <b>Demo</b>.</li>
+          </ul>
+        </details>
+      </div>
       <div class="cards" id="cards"></div>
+      <div class="panel" id="diag" hidden>
+        <div class="row space"><h3>Diagnose en advies</h3><span class="muted small-text" id="diag-count"></span></div>
+        <div id="diag-list" class="list"></div>
+      </div>
       <div class="panel">
         <div class="row space">
           <h3>Motorstroom</h3>
@@ -57,6 +80,7 @@
           <button class="big" id="b-close"></button>
         </div>
         <label class="check"><input type="checkbox" id="hold-mode"> Vasthouden om te rijden met deze knoppen (dodemans, loslaten = STOP)</label>
+        <p class="muted small-text" id="hold-note" hidden><b>DIP 4 staat aan:</b> de print rijdt alleen zolang je de knop vasthoudt. Dit vinkje staat daarom vast aan; zet DIP 4 uit om gewoon te rijden.</p>
         <p class="muted small-text">Geldt alleen voor de knoppen hierboven. Dodemans voor de afstandsbediening en de bedrade ingangen zet je met DIP 4 op de print.</p>
       </div>
       <div class="panel">
@@ -130,16 +154,19 @@
       <div class="panel">
         <h3>Instellingen print</h3>
         <form id="cfg-form" class="form"></form>
-        <div class="row wrap">
-          <button id="cfg-save" class="primary"></button>
-          <button id="cfg-reload" class="ghost"></button>
+        <div class="savebar">
+          <div id="cfg-dirty" class="note" hidden>Gewijzigd, nog niet op de print opgeslagen</div>
+          <div class="row wrap">
+            <button id="cfg-save" class="primary"></button>
+            <button id="cfg-reload" class="ghost"></button>
+          </div>
         </div>
       </div>
       <div class="panel imt" hidden>
         <h3>Pincode</h3>
         <p class="muted small-text">Elke print heeft een eigen pincode op het label. Een andere pincode van 6 cijfers geldt vanaf de volgende koppeling. Leeg = terug naar de pincode van het label.</p>
         <div class="row wrap">
-          <input id="pin" inputmode="numeric" maxlength="6" placeholder="123456">
+          <input id="pin" inputmode="numeric" maxlength="6" placeholder="123456" enterkeyhint="done" aria-label="Pincode">
           <button id="pin-save" class="ghost"></button>
         </div>
       </div>
@@ -171,8 +198,7 @@
         <h3>Toegang</h3>
         <p class="muted small-text">Je bent verbonden als <b id="role-name">-</b>. IMeTech-functies (fabrieksinstellingen, pincode, eindtest, log wissen) vragen de IMeTech-code.</p>
         <div class="row wrap" id="unlock-row">
-          <input id="imt-code" type="password" autocomplete="off" placeholder="IMeTech-code" aria-label="IMeTech-code">
-          <button id="imt-unlock" class="ghost"></button>
+          <button id="imt-open" class="ghost"></button>
         </div>
         <div class="row wrap imt" hidden>
           <button id="factory" class="ghost danger"></button>
@@ -198,7 +224,7 @@
         <summary><b>Gevorderd: koppelen met een bekende sleutel</b></summary>
         <p class="muted small-text">Voor de Shelly-gateway of een knop waarvan de sleutel al bekend is. Na <b>Koppelen</b> heb je 60 s om een knop in te drukken.</p>
         <div class="row wrap">
-          <input id="rem-key" class="mono grow" placeholder="32 hex-tekens">
+          <input id="rem-key" class="mono grow" placeholder="32 hex-tekens" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Sleutel">
           <button id="rem-gen" class="ghost"></button>
           <button id="rem-pair-key" class="primary"></button>
         </div>
@@ -232,7 +258,7 @@
         <p class="muted small-text">Wisselt eindeloos tussen OPEN en DICHT met het ingestelde interval. Regen, accu, fouten en de afstandsbediening gaan voor. Blijft aan na een herstart.</p>
         <div class="row wrap">
           <label class="check"><input type="checkbox" id="duur-on"> Duurtest aan</label>
-          <label class="inline">Interval (s) <input id="duur-int" type="number" min="30" step="30" value="300"></label>
+          <label class="inline">Interval (s) <input id="duur-int" type="number" min="30" step="30" value="300" enterkeyhint="done"></label>
           <button id="duur-save" class="ghost"></button>
         </div>
       </div>
@@ -276,6 +302,15 @@
 
   <div id="snack" class="snack" hidden><span id="snack-text"></span><button id="snack-btn" class="link"></button></div>
   <dialog id="dlg"><form method="dialog"><p id="dlg-text"></p><div class="row end"><button value="no" class="ghost">Annuleren</button><button value="yes" class="primary" id="dlg-yes">Ja</button></div></form></dialog>
+
+  <dialog id="unlock-dlg" class="top-dlg"><form id="unlock-form" method="dialog">
+    <h3>IMeTech-code</h3>
+    <p class="muted small-text">Voor fabrieksinstellingen, pincode, eindtest en log wissen. Geldt tot de verbinding stopt.</p>
+    <input id="imt-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" maxlength="32" placeholder="IMeTech-code" aria-label="IMeTech-code">
+    <label class="check small-text"><input type="checkbox" id="imt-show"> Code tonen</label>
+    <p id="unlock-err" class="err-text small-text" hidden></p>
+    <div class="row end"><button type="button" class="ghost" id="imt-cancel">Annuleren</button><button type="submit" class="primary" id="imt-unlock"></button></div>
+  </form></dialog>
 
   <script type="module" src="js/app.js"></script>
 </body>

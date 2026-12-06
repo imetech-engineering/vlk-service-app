@@ -156,3 +156,33 @@ details.panel[open] summary { margin-bottom: 10px; }
 .gw-copy { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 6px 8px; margin: 8px 0; }
 .gw-copy .k { grid-column: 1 / -1; }
 .gw-copy .code { margin-top: 0; }
+
+/* diagnose en advies */
+.diag-item { display: block; border: 1px solid var(--grid); border-left: 4px solid var(--muted); border-radius: 10px; padding: 10px 12px; }
+.diag-item.err { border-left-color: var(--err); }
+.diag-item.warn { border-left-color: var(--warn); }
+.diag-item.info { border-left-color: var(--accent); }
+.diag-item .t { font-weight: 600; }
+.diag-item .d { font-size: 13px; color: var(--muted); margin: 2px 0 8px; }
+.diag-item .row { gap: 6px; }
+.diag-item button { padding: 6px 10px; font-size: 13px; }
+#help-connect details { margin-top: 6px; }
+#help-connect summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.steps li { margin-bottom: 4px; }
+/* snelkoppeling: het doel licht even op */
+.flash { animation: flash 2.4s ease-out 1; border-radius: 8px; }
+@keyframes flash { 0%, 60% { box-shadow: 0 0 0 3px var(--warn); } 100% { box-shadow: 0 0 0 3px transparent; } }
+/* instellingen: opslaan blijft in beeld */
+.savebar { position: sticky; bottom: 0; z-index: 3; background: var(--card); padding: 8px 0 max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--grid); }
+.savebar .note { margin: 0 0 8px; }
+.form input.changed, .form select.changed { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+/* invoervenster bovenaan, zodat het toetsenbord de knop niet bedekt */
+dialog.top-dlg { margin-top: max(12px, 8vh); width: min(420px, 92vw); }
+dialog.top-dlg h3 { margin-bottom: 6px; }
+dialog.top-dlg input[type=password], dialog.top-dlg input[type=text] { width: 100%; font-size: 16px; }
+dialog.top-dlg .row.end { margin-top: 12px; }
+.snack { flex-wrap: nowrap; }
+.snack button.link { flex: none; white-space: nowrap; }
+.savebar .row { flex-wrap: nowrap; }
+.savebar .row button { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
+.motor-buttons button.big { min-width: 0; }
