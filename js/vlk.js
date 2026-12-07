@@ -35,9 +35,9 @@ export const FAULTS = [
   [1 << 8, 'Temperatuur te hoog'], [1 << 9, 'Nulpunt stroomsensor'], [1 << 10, 'Watchdog-herstart'],
 ];
 export const FLAGS = { SERVICE: 1, DUURTEST: 2, DEADMAN: 4, PAIR: 8, RAIN_EP: 16, ACCU_LOW: 32, SELFTEST: 64, SIM: 128 };
-// Index = profielnummer van de firmware (DIP 1+2). 3 = 2 motoren zonder M-COM, vanaf firmware 0.3.13
+// Index = profielnummer van de firmware (DIP 1+2). 3 = 2 motoren, vanaf firmware 0.3.13
 // (daarvoor was DIP 1 uit / 2 aan gereserveerd: profiel 0 met foutcode 9x).
-export const PROFILES = ['1 motor', 'twinmotor', '3 motoren + M-COM', '2 motoren (zonder M-COM)'];
+export const PROFILES = ['1 motor', 'twinmotor', '3 motoren', '2 motoren'];
 export const PROFILE_COUNT = PROFILES.length;
 // Firmware met profiel 3 (2 motoren). fw = 'a.b.c'
 export function fwHas2Motor(fw) {

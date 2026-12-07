@@ -38,7 +38,7 @@ export const FAULT_HELP = [
   { n: 9, name: 'DIP-stand of loopstroom klopt niet',
     what: 'De loopstroom was minder dan de helft of meer dan het dubbele van de kalibratie van dit profiel. Firmware tot en met 0.3.12 geeft deze code ook bij DIP 1 uit en 2 aan (toen een gereserveerde stand).',
     causes: ['DIP 1 en 2 passen niet bij het aantal motoren', 'DIP omgezet na het kalibreren (elk profiel heeft een eigen kalibratie)', 'Andere motor of last dan bij het kalibreren'],
-    fix: 'DIP 1+2: beide uit = 1 motor, alleen 2 aan = 2 motoren zonder M-COM, alleen 1 aan = twinmotor, beide aan = 3 motoren + M-COM. Klopt de DIP-stand, kalibreer dit profiel dan opnieuw. Blijft staan tot je de fouten wist (of de print herstart).' },
+    fix: 'DIP 1+2: beide uit = 1 motor, alleen 2 aan = 2 motoren, alleen 1 aan = twinmotor, beide aan = 3 motoren. Klopt de DIP-stand, kalibreer dit profiel dan opnieuw. Blijft staan tot je de fouten wist (of de print herstart).' },
 ];
 
 export const LED1_HELP = [
@@ -69,8 +69,8 @@ export const BEEP_HELP = [
 export const DIP_PROFILE_HELP = [
   ['1 uit, 2 uit', '1 motor.'],
   ['1 aan, 2 uit', 'Twinmotor.'],
-  ['1 uit, 2 aan', '2 motoren zonder M-COM (firmware 0.3.13 en nieuwer). Met oudere firmware is dit een gereserveerde stand: de print gedraagt zich dan als 1 motor en geeft foutcode 9x.'],
-  ['1 aan, 2 aan', '3 motoren + M-COM.'],
+  ['1 uit, 2 aan', '2 motoren (firmware 0.3.13 en nieuwer). Met oudere firmware is dit een gereserveerde stand: de print gedraagt zich dan als 1 motor en geeft foutcode 9x.'],
+  ['1 aan, 2 aan', '3 motoren.'],
 ];
 export const DIP_OTHER_HELP = [
   ['DIP 3 aan', '12 V-uitgang (CN2) in gebruik: de uitgang staat aan. Bij een te lage accu schakelt de print hem uit. De 24 V-uitgang stel je in de app in (Instellingen), niet met een DIP.'],

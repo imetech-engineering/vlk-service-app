@@ -12,7 +12,7 @@ import { initEindtest } from './eindtest.js';
 import { gatewayScript, GATEWAY_SCRIPT_VERSION } from './gateway.js';
 import { renderHelp, ledCodes } from './help.js';
 
-export const APP_VERSION = '0.4.6'; // gelijk houden met sw.js
+export const APP_VERSION = '0.4.7'; // gelijk houden met sw.js
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const btnHtml = (icon, text) => `${ICON[icon] || ''}<span>${text}</span>`;
@@ -1530,7 +1530,7 @@ function diagItems() {
   if (f & FB.IMPLAUSIBLE) {
     if (!(s.dip & 1) && (s.dip & 2) && !fwHas2Motor(info?.fw)) {
       add('f128', 'err', 'DIP-stand 1 uit / 2 aan: firmware te oud',
-        `Firmware ${info?.fw || '?'} kent deze stand (2 motoren zonder M-COM) nog niet en gedraagt zich als 1 motor. Werk de firmware bij naar 0.3.13 of nieuwer, of zet DIP 1 en 2 in een andere stand: beide uit = 1 motor, alleen 1 aan = twinmotor, beide aan = 3 motoren + M-COM. Wis daarna de fouten.`,
+        `Firmware ${info?.fw || '?'} kent deze stand (2 motoren) nog niet en gedraagt zich als 1 motor. Werk de firmware bij naar 0.3.13 of nieuwer, of zet DIP 1 en 2 in een andere stand: beide uit = 1 motor, alleen 1 aan = twinmotor, beide aan = 3 motoren. Wis daarna de fouten.`,
         [A.clear]);
     } else {
       const ref = p && isCal(p) ? ` (OPEN ${p.run_ma[0]} mA, DICHT ${p.run_ma[1]} mA)` : '';
