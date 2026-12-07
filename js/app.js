@@ -12,7 +12,7 @@ import { initEindtest } from './eindtest.js';
 import { gatewayScript, GATEWAY_SCRIPT_VERSION } from './gateway.js';
 import { renderHelp, ledCodes } from './help.js';
 
-export const APP_VERSION = '0.4.2'; // gelijk houden met sw.js
+export const APP_VERSION = '0.4.3'; // gelijk houden met sw.js
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const btnHtml = (icon, text) => `${ICON[icon] || ''}<span>${text}</span>`;
@@ -227,6 +227,8 @@ async function onConnected() {
   lastBt = dev.dev || null;
   lastProfile = null;
   esDevice = [null, null, null];   // kalibratie van een vorige print niet laten staan
+  logEntries = [];
+  remList = [];
   esEdit = [null, null, null];
   status = null;
   setConnected(true);
@@ -934,23 +936,77 @@ $('reboot').onclick = async () => { if (await confirmDlg('Print herstarten?', 'H
 
 // ------------------------------------------------------------------ afstandsbedieningen
 let pendingDelete = null;
+let remList = [];             // laatst geladen lijst
+let remLogFor = null;         // print waarvoor het foutlog al is opgehaald (voor "laatst gebruikt")
+// Eigen namen per adres, alleen lokaal bewaard (de print kent geen namen)
+const remNames = () => { try { return JSON.parse(localStorage.getItem('vlk-rem-names') || '{}'); } catch { return {}; } };
+function setRemName(mac, name) {
+  const n = remNames();
+  if (name) n[mac] = name; else delete n[mac];
+  try { localStorage.setItem('vlk-rem-names', JSON.stringify(n)); } catch { /* geen opslag */ }
+}
+// Uit het foutlog: per plaats wanneer er gekoppeld is en de laatste opdracht (firmware 0.3.5+).
+// Een plaats kan na ontkoppelen door een ander apparaat zijn ingenomen: tellen vanaf de laatste koppeling.
+function remUsage() {
+  const use = {};
+  for (const e of logEntries) {
+    if (e.type === 8 && e.a !== 255) use[e.a] = { paired: e, last: null };
+    else if (e.type === 2 && e.b === 1 && e.c) (use[e.c - 1] ||= { paired: null, last: null }).last = e;
+  }
+  return use;
+}
+function agoText(e) {
+  const curBoot = logEntries.reduce((m, x) => Math.max(m, x.boot), 0);
+  if (!status || e.boot !== curBoot) return e.boot === curBoot - 1 ? 'voor de laatste herstart' : `${curBoot - e.boot} herstarts geleden`;
+  const s = Math.max(0, status.uptime - e.t);
+  return s < 90 ? 'zojuist' : s < 5400 ? `${Math.round(s / 60)} min geleden` : `${Math.round(s / 3600)} uur geleden`;
+}
+async function fetchLog() {
+  const cb = await req(OP.LOG_COUNT, undefined, true);
+  const n = cb[0] | (cb[1] << 8);
+  const out = [];
+  for (let s = 0; s < n; s += 14) out.push(...decodeLog(await req(OP.LOG_GET, new Uint8Array([s & 255, s >> 8, 14]), true)));
+  logEntries = out;
+}
 async function loadRemotes() {
   const b = await req(OP.REM_LIST);
   const list = [];
   for (let o = 0; o + 9 <= b.length; o += 9) {
     list.push({ idx: b[o], mac: [...b.slice(o + 2, o + 8)].reverse().map((x) => x.toString(16).padStart(2, '0').toUpperCase()).join(':'), key: !!b[o + 8] });
   }
+  remList = list;
   renderRemotes(list);
+  // foutlog één keer per verbinding op de achtergrond ophalen voor "laatst gebruikt"
+  const me = dev;
+  if (list.length && remLogFor !== me && !status?.dir) {
+    remLogFor = me;
+    fetchLog().then(() => { if (dev === me) { renderRemotes(remList); renderLog(); } }).catch(() => { if (remLogFor === me) remLogFor = null; });
+  }
   return list;
 }
 function renderRemotes(list) {
   const box = $('rem-list');
   box.innerHTML = '';
   const shown = list.filter((r) => !(pendingDelete && pendingDelete.idx === r.idx));
+  const names = remNames();
+  const use = remUsage();
   if (!shown.length) box.append(el('div', 'empty', 'Geen afstandsbedieningen gekoppeld.'));
   for (const r of shown) {
     const it = el('div', 'item');
-    it.innerHTML = `${ICON.remote}<div class="main"><div class="t">${r.mac}</div><div class="d">plaats ${r.idx}, ${r.key ? 'versleuteld' : 'onversleuteld'}</div></div>`;
+    it.innerHTML = `${ICON.remote}<div class="main"><div class="t"></div><div class="d"></div><div class="d"></div></div>`;
+    const name = names[r.mac];
+    const u = use[r.idx];
+    const cmdName = (e) => ['', 'OPEN', 'DICHT', 'STOP'][e.a] || '';
+    const [tEl, d1, d2] = it.querySelectorAll('.t, .d');
+    tEl.textContent = name || r.mac;
+    d1.textContent = `${name ? `${r.mac}, ` : ''}plaats ${r.idx}, ${r.key ? 'versleuteld' : 'onversleuteld'}`;
+    d2.textContent = !logEntries.length ? 'Laatst gebruikt: foutlog nog niet geladen'
+      : u?.last ? `Laatst gebruikt: ${agoText(u.last)} (${cmdName(u.last)})${u.paired ? `, gekoppeld ${agoText(u.paired)}` : ''}`
+        : u?.paired ? `Gekoppeld ${agoText(u.paired)}, daarna nog niet gebruikt` : 'Geen gebruik in het foutlog';
+    const ren = el('button', 'ghost', ICON.edit);
+    ren.title = 'Naam geven';
+    ren.onclick = () => openName(r.mac);
+    it.append(ren);
     const del = el('button', 'ghost', ICON.trash);
     del.title = 'Ontkoppelen';
     del.onclick = () => {
@@ -969,7 +1025,26 @@ async function commitDelete() {
   pendingDelete = null;
   if (r) { await req(OP.REM_DEL, new Uint8Array([r.idx])).catch(() => {}); loadRemotes(); }
 }
-$('rem-refresh').onclick = () => loadRemotes();
+$('rem-refresh').onclick = () => { remLogFor = null; loadRemotes(); };
+let nameMac = '';
+function openName(mac) {
+  nameMac = mac;
+  $('name-mac').textContent = `Adres ${mac}`;
+  $('name-input').value = remNames()[mac] || '';
+  $('name-dlg').showModal();
+  $('name-input').focus();
+}
+$('name-cancel').onclick = () => $('name-dlg').close();
+document.querySelectorAll('.name-presets button').forEach((b) => { b.onclick = () => { $('name-input').value = b.dataset.name; $('name-input').focus(); }; });
+$('name-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  setRemName(nameMac, $('name-input').value.trim());
+  $('name-dlg').close();
+  renderRemotes(remList);
+});
+// Firmware t/m 0.3.11 koppelt een apparaat waarvan het adres al in de lijst staat niet opnieuw: het
+// blijft de oude sleutel gebruiken en negeert de nieuwe. Eerst ontkoppelen dus.
+const REPAIR_HINT = 'Staat dit apparaat al in de lijst Gekoppeld (eerder gekoppeld aan deze print)? Ontkoppel het dan eerst met de prullenbak en begin opnieuw: de print koppelt een bekend apparaat niet opnieuw en negeert de nieuwe sleutel.';
 $('rem-pair').onclick = async () => { await req(OP.PAIR, new Uint8Array([30])); snack('Koppelmodus 30 s: druk een knop op de afstandsbediening'); };
 $('rem-clear').onclick = async () => {
   if (await confirmDlg('Alle afstandsbedieningen en de gateway ontkoppelen?', 'Alles wissen')) {
@@ -1059,7 +1134,7 @@ function renderAb() {
       <p class="muted small-text">Zonder app (firmware 0.3.5 of nieuwer): druk op de servicetoets, druk dan 4x kort op de knop (blauw knipperen) en houd hem bij de print. De print piept 1x lang: druk dan 1x op een knop. 2 piepjes = gekoppeld, 3 korte = mislukt.</p>`;
     mk('primary big', 'plus', 'Koppelen starten', () => { ab.step = 1; ab.err = ''; renderAb(); });
   } else if (ab.step === 1) {
-    body.innerHTML = '<p>Druk <b>4x kort</b> op een knop van de afstandsbediening.</p><p>Het lampje gaat <b>blauw knipperen</b> (1 minuut).</p><p class="muted small-text">Oudere RC Button 4 (zonder ZB): een knop 10 s vasthouden.</p>';
+    body.innerHTML = `${remList.length ? `<p class="note">${REPAIR_HINT}</p>` : ''}<p>Druk <b>4x kort</b> op een knop van de afstandsbediening.</p><p>Het lampje gaat <b>blauw knipperen</b> (1 minuut).</p><p class="muted small-text">Oudere RC Button 4 (zonder ZB): een knop 10 s vasthouden.</p>`;
     mk('primary big', 'check', 'Hij knippert blauw', () => { ab.step = 2; ab.msg = ''; renderAb(); });
   } else if (ab.step === 2) {
     body.innerHTML = `<p>Tik op <b>Knop zoeken</b> en kies de knop in de lijst (naam begint met <b>SBBT</b>).</p>
@@ -1096,7 +1171,7 @@ function renderAb() {
     mk('primary', 'plus', 'Nog een koppelen', () => { ab.step = 1; ab.err = ''; renderAb(); });
     mk('ghost', 'check', 'Klaar', () => { ab.step = 0; renderAb(); });
   } else if (ab.step === 5) {
-    body.innerHTML = '<div class="wz-result bad"><h3>Niet gekoppeld</h3><p class="muted">Binnen 60 s kwam er geen knopdruk binnen.</p></div>';
+    body.innerHTML = `<div class="wz-result bad"><h3>Niet gekoppeld</h3><p class="muted">Binnen 60 s kwam er geen knopdruk binnen.</p></div><p class="note">${REPAIR_HINT}</p>`;
     mk('primary', 'reset', 'Opnieuw', () => { ab.step = 1; renderAb(); });
   }
   root.append(body, row);
@@ -1205,7 +1280,7 @@ function renderGw() {
       <p><b>Koppel de app nu los</b>: zolang de app verbonden is, komen opdrachten van de gateway niet aan. Test daarna Open, Dicht en Stop in de webinterface of de Shelly-app.</p>`;
     mk('ghost', 'check', 'Klaar', () => { gw.step = 0; gw.key = ''; gw.until = 0; renderGw(); });
   } else if (gw.step === 7) {
-    body.innerHTML = '<div class="wz-result bad"><h3>Niet gekoppeld</h3><p class="muted">Binnen 60 s kwam er geen bericht van de gateway. Draait het script (scriptlog) en staat de sleutel erin?</p></div>';
+    body.innerHTML = '<div class="wz-result bad"><h3>Niet gekoppeld</h3><p class="muted">Binnen 60 s kwam er geen bericht van de gateway. Draait het script (scriptlog) en staat de sleutel erin?</p></div>' + `<p class="note">${REPAIR_HINT}</p>`;
     mk('primary', 'reset', 'Opnieuw', () => { gw.step = 5; gw.until = 0; renderGw(); });
   }
   root.append(body, row);
@@ -1263,11 +1338,13 @@ $('duur-save').onclick = async () => {
 $('log-load').onclick = async () => {
   const cb = await req(OP.LOG_COUNT);
   const n = cb[0] | (cb[1] << 8);
-  logEntries = [];
+  const out = [];
   for (let s = 0; s < n; s += 14) {
-    logEntries.push(...decodeLog(await req(OP.LOG_GET, new Uint8Array([s & 255, s >> 8, 14]))));
+    out.push(...decodeLog(await req(OP.LOG_GET, new Uint8Array([s & 255, s >> 8, 14]))));
   }
+  logEntries = out;
   renderLog();
+  renderRemotes(remList);
   loadCounters();
 };
 function renderLog() {

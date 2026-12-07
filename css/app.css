@@ -181,6 +181,7 @@ dialog.top-dlg { margin-top: max(12px, 8vh); width: min(420px, 92vw); }
 dialog.top-dlg h3 { margin-bottom: 6px; }
 dialog.top-dlg input[type=password], dialog.top-dlg input[type=text] { width: 100%; font-size: 16px; }
 dialog.top-dlg .row.end { margin-top: 12px; }
+.name-presets { margin-top: 8px; }
 .snack { flex-wrap: nowrap; }
 .snack button.link { flex: none; white-space: nowrap; }
 .savebar .row { flex-wrap: nowrap; }

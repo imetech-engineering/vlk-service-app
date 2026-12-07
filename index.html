@@ -212,6 +212,7 @@
       <div class="panel">
         <div class="row space"><h3>Gekoppeld</h3><button id="rem-refresh" class="ghost small"></button></div>
         <div id="rem-list" class="list"></div>
+        <p class="muted small-text">Tik op het potlood om een apparaat een naam te geven. "Laatst gebruikt" komt uit het foutlog van de print; de print heeft geen klok, dus van voor de laatste herstart is alleen de volgorde bekend.</p>
       </div>
       <div class="panel">
         <h3>Afstandsbediening koppelen</h3>
@@ -308,6 +309,15 @@
 
   <div id="snack" class="snack" hidden><span id="snack-text"></span><button id="snack-btn" class="link"></button></div>
   <dialog id="dlg"><form method="dialog"><p id="dlg-text"></p><div class="row end"><button value="no" class="ghost">Annuleren</button><button value="yes" class="primary" id="dlg-yes">Ja</button></div></form></dialog>
+
+  <dialog id="name-dlg" class="top-dlg"><form id="name-form" method="dialog">
+    <h3>Naam van dit apparaat</h3>
+    <p class="muted small-text" id="name-mac"></p>
+    <input id="name-input" type="text" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="Bijv. Afstandsbediening Jan" aria-label="Naam">
+    <div class="row wrap name-presets"><button type="button" class="ghost small" data-name="Afstandsbediening">Afstandsbediening</button><button type="button" class="ghost small" data-name="Gateway">Gateway</button></div>
+    <p class="muted small-text">De naam wordt alleen in deze app op dit toestel bewaard, niet op de print.</p>
+    <div class="row end"><button type="button" class="ghost" id="name-cancel">Annuleren</button><button type="submit" class="primary">Opslaan</button></div>
+  </form></dialog>
 
   <dialog id="unlock-dlg" class="top-dlg"><form id="unlock-form" method="dialog">
     <h3>IMeTech-code</h3>
