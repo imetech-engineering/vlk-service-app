@@ -50,10 +50,11 @@
             <li><b>Eerst kijken zonder print?</b> Tik op <b>Demo</b>.</li>
           </ul>
         </details>
+        <p><button id="help-open" class="ghost">Foutcodes, leds en piepjes bekijken</button></p>
       </div>
       <div class="cards" id="cards"></div>
       <div class="panel" id="diag" hidden>
-        <div class="row space"><h3>Diagnose en advies</h3><span class="muted small-text" id="diag-count"></span></div>
+        <div class="row space"><h3>Diagnose en advies</h3><span class="row"><span class="muted small-text" id="diag-count"></span><button id="diag-help" class="ghost small">Alle codes</button></span></div>
         <div id="diag-list" class="list"></div>
       </div>
       <div class="panel">
@@ -281,6 +282,11 @@
         <h3>Eindtest print</h3>
         <div id="wz-root" class="wz"></div>
       </div>
+    </section>
+
+    <!-- Hulp: naslag, ook zonder verbinding -->
+    <section id="tab-help" class="tab" hidden>
+      <div id="help-root"></div>
     </section>
 
     <!-- Update -->

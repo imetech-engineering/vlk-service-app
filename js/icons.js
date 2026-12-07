@@ -27,5 +27,6 @@ export const ICON = {
   power: s('<path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"/>'),
   check: s('<path d="M20 6L9 17l-5-5"/>'),
   back: s('<path d="M15 18l-6-6 6-6"/>'),
+  help: s('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>'),
   copy: s('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
 };

@@ -186,3 +186,16 @@ dialog.top-dlg .row.end { margin-top: 12px; }
 .savebar .row { flex-wrap: nowrap; }
 .savebar .row button { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
 .motor-buttons button.big { min-width: 0; }
+
+/* naslag (tab Hulp) */
+.help-table { display: flex; flex-direction: column; }
+.help-row { display: grid; grid-template-columns: minmax(110px, 34%) 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--grid); font-size: 14px; }
+.help-row:last-child { border-bottom: 0; }
+.help-fault { border: 1px solid var(--grid); border-radius: 10px; padding: 8px 12px; margin-bottom: 6px; }
+.help-fault.active { border-color: var(--err); border-left-width: 4px; }
+.help-fault summary { display: flex; gap: 10px; align-items: center; cursor: pointer; font-weight: 600; list-style: none; }
+.help-fault summary::-webkit-details-marker { display: none; }
+.help-fault summary em { color: var(--err); font-style: normal; font-weight: 400; }
+.help-n { flex: none; min-width: 34px; text-align: center; padding: 2px 6px; border-radius: 8px; background: var(--brand); color: #fff; }
+.help-fault p { margin: 6px 0; font-size: 14px; }
+.help-fault ul { margin: 2px 0 6px; padding-left: 20px; font-size: 14px; }

@@ -14,6 +14,7 @@ bruikbaar zonder internet.
 - Firmware-update via Bluetooth (alleen door IMeTech ondertekende firmware)
 - Diagnose en advies op de tab Live: uitleg bij elke fout of bijzondere stand, met een knop naar de
   juiste instelling
+- Tab Hulp: foutcodes (LED1), led- en pieppatronen met oorzaken en oplossingen, ook zonder verbinding
 - Demo-stand zonder print (IMeTech-functies in de demo: code `demo`)
 
 ## Verbinden

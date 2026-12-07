@@ -10,8 +10,9 @@ import {
 import { Smp } from './smp.js';
 import { initEindtest } from './eindtest.js';
 import { gatewayScript, GATEWAY_SCRIPT_VERSION } from './gateway.js';
+import { renderHelp, ledCodes } from './help.js';
 
-export const APP_VERSION = '0.4.0'; // gelijk houden met sw.js
+export const APP_VERSION = '0.4.1'; // gelijk houden met sw.js
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const btnHtml = (icon, text) => `${ICON[icon] || ''}<span>${text}</span>`;
@@ -90,6 +91,7 @@ const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').
 const TABS = [
   ['live', 'live', 'Live'], ['calib', 'calib', 'Kalibratie'], ['settings', 'settings', 'Instellingen'],
   ['remotes', 'remote', 'Bediening'], ['log', 'log', 'Log'], ['test', 'test', 'Eindtest'], ['update', 'upload', 'Update'],
+  ['help', 'help', 'Hulp'],
 ];
 function showTab(name) {
   for (const [id] of TABS) {
@@ -99,6 +101,7 @@ function showTab(name) {
   localStorage.setItem('vlk-tab', name);
   if (name === 'live') chart.draw();
   if (name === 'calib') { renderReplayRuns(); rpChart.draw(); }
+  if (name === 'help') renderHelp($('help-root'), dev && status ? ledCodes(status.faults) : []);
 }
 for (const [id, icon, label] of TABS) {
   const b = el('button', '', btnHtml(icon, label));
@@ -137,7 +140,7 @@ function setConnected(on) {
   holdForced = false;
   $('hold-note').hidden = true;
   document.querySelectorAll('main button, main input, main select').forEach((e) => {
-    if (!e.closest('#tab-calib') && e.id !== 'win') e.disabled = !on;
+    if (!e.closest('#tab-calib') && !e.closest('#tab-help') && !e.closest('#help-connect') && e.id !== 'win') e.disabled = !on;
   });
   if (on) $('fw-go').disabled = !fwImage || dev.demo;
   $('cal-start').disabled = !on || wiz.on;
@@ -175,6 +178,8 @@ function openUnlock() {
   $('imt-code').focus();
 }
 $('imt-open').onclick = () => openUnlock();
+$('help-open').onclick = () => showTab('help');
+$('diag-help').onclick = () => showTab('help');
 $('imt-cancel').onclick = () => $('unlock-dlg').close();
 $('unlock-dlg').addEventListener('close', () => { $('imt-code').value = ''; });
 $('imt-show').onchange = () => { $('imt-code').type = $('imt-show').checked ? 'text' : 'password'; };
@@ -456,7 +461,7 @@ function motorButton(id, cmd) {
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 // OPEN/DICHT sturen en controleren dat de motor ook echt start. De print antwoordt altijd "ok" en
-// weigert daarna met 3 piepjes; zonder deze controle blijft onduidelijk waarom er niets gebeurt.
+// weigert daarna met 1 lange piep; zonder deze controle blijft onduidelijk waarom er niets gebeurt.
 async function sendCmd(cmd, calibrate = false) {
   await req(OP.CMD, new Uint8Array(calibrate ? [cmd, 1] : [cmd]));
   clearTimeout(sendCmd.t);
@@ -479,7 +484,7 @@ function whyNotStarted(cmd) {
   else if (cmd === CMD.OPEN && (s.flags & FLAGS.ACCU_LOW)) why = 'de accu is te laag voor OPEN';
   else if (cmd === CMD.OPEN && (s.faults & FB.DUTY)) why = 'de inschakelduur van de motor is bereikt';
   if (wiz.on && wiz.phase === 'running') { wiz.phase = 'ready'; wiz.expect = null; renderWiz(); }
-  snack(why ? `De motor start niet: ${why}.` : 'De print heeft de motor niet gestart (3 piepjes = geweigerd).', 'Uitleg', () => showDiag(), 9000);
+  snack(why ? `De motor start niet: ${why}.` : 'De print heeft de motor niet gestart (1 lange piep = geweigerd).', 'Uitleg', () => showDiag(), 9000);
 }
 motorButton('b-open', CMD.OPEN);
 motorButton('b-stop', CMD.STOP);
@@ -1535,6 +1540,7 @@ function renderDiag() {
   box.innerHTML = '';
   const nErr = items.filter((i) => i.sev === 'err').length;
   $('diag-count').textContent = nErr ? `${nErr} fout${nErr > 1 ? 'en' : ''}` : '';
+  if (!$('tab-help').hidden) renderHelp($('help-root'), status ? ledCodes(status.faults) : []);
   for (const it of items) {
     const d = el('div', `diag-item ${it.sev}`);
     const t = el('div', 't'); t.textContent = it.title;
