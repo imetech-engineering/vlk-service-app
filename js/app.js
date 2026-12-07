@@ -12,7 +12,7 @@ import { initEindtest } from './eindtest.js';
 import { gatewayScript, GATEWAY_SCRIPT_VERSION } from './gateway.js';
 import { renderHelp, ledCodes } from './help.js';
 
-export const APP_VERSION = '0.4.7'; // gelijk houden met sw.js
+export const APP_VERSION = '0.4.8'; // gelijk houden met sw.js
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const btnHtml = (icon, text) => `${ICON[icon] || ''}<span>${text}</span>`;
@@ -1235,7 +1235,7 @@ function renderGw() {
   } else if (gw.step === 1) {
     body.innerHTML = `<p>In de <b>Shelly-app</b>: gateway toevoegen en wifi instellen, firmware bijwerken.</p>
       <p>In de <b>webinterface</b> van de gateway:</p>
-      <ul><li>Settings: een <b>wachtwoord</b> instellen (wie bij de gateway kan, kan de koepel bedienen)</li>
+      <ul><li>Settings: heeft de gateway nog geen <b>wachtwoord</b>, stel er dan een in (wie bij de gateway kan, kan het daklicht bedienen)</li>
       <li>Settings, Bluetooth: <b>Enable Bluetooth</b> en <b>Enable Bluetooth gateway</b> aan</li></ul>`;
     mk('primary', 'check', 'Gedaan', next);
     mk('ghost', 'x', 'Stoppen', () => { gw.step = 0; renderGw(); });
