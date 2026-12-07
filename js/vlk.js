@@ -35,7 +35,20 @@ export const FAULTS = [
   [1 << 8, 'Temperatuur te hoog'], [1 << 9, 'Nulpunt stroomsensor'], [1 << 10, 'Watchdog-herstart'],
 ];
 export const FLAGS = { SERVICE: 1, DUURTEST: 2, DEADMAN: 4, PAIR: 8, RAIN_EP: 16, ACCU_LOW: 32, SELFTEST: 64, SIM: 128 };
-export const PROFILES = ['1 motor', 'twinmotor', '3 motoren + M-COM'];
+// Index = profielnummer van de firmware (DIP 1+2). 3 = 2 motoren zonder M-COM, vanaf firmware 0.3.13
+// (daarvoor was DIP 1 uit / 2 aan gereserveerd: profiel 0 met foutcode 9x).
+export const PROFILES = ['1 motor', 'twinmotor', '3 motoren + M-COM', '2 motoren (zonder M-COM)'];
+export const PROFILE_COUNT = PROFILES.length;
+// Firmware met profiel 3 (2 motoren). fw = 'a.b.c'
+export function fwHas2Motor(fw) {
+  const [a, b, c] = String(fw || '0.0.0').split('.').map((x) => parseInt(x, 10) || 0);
+  return a > 0 || b > 3 || (b === 3 && c >= 13);
+}
+// DIP 1+2 naar profiel zoals de firmware 0.3.13 (control.c read_dip)
+export function profileFromDip(dip) {
+  const d1 = dip & 1, d2 = dip & 2;
+  return d1 && d2 ? 2 : d1 ? 1 : d2 ? 3 : 0;
+}
 export const EVL = {
   1: 'Opstart', 2: 'Commando', 3: 'Beweging', 4: 'Stroom', 5: 'Fout', 6: 'Regen', 7: 'Accu', 8: 'Koppelen',
   9: 'Instelling', 10: 'Duurtest', 11: 'Dodemans', 12: 'Eindtest', 13: 'Toegang',
@@ -278,7 +291,7 @@ export class DemoDevice extends EventTarget {
       aux12_in_use: 0, aux24_in_use: 0, autoclose_deadman: 0, deadman_timeout_ms: 1000, confirm_retry_s: 300,
       rain_heat_s: 300, rain_recheck_min: 60, rain_check_s: 120, rain_dry_interval_s: 60, reserved: 0, duty_window_s: 600, duty_max_s: 180, reverse_pause_ms: 500, idle_scan_profile: 3,
       duurtest: 0, duurtest_interval_s: 300, temp_max_c: 85, service_pin: 0 };
-    this.es = [esDefaults(), esDefaults(), esDefaults()];
+    this.es = Array.from({ length: PROFILE_COUNT }, esDefaults);
     this.role = 1;
     this.remotes = [{ idx: 0, type: 0, addr: '4C:45:53:05:07:BD', key: true }];
     this.log = [{ boot: 12, type: 1, a: 1, t: 0, b: 0, c: 0x000100 }];
@@ -355,7 +368,7 @@ export class DemoDevice extends EventTarget {
     switch (op) {
       case OP.INFO: {
                 const out = new Uint8Array(60);
-        out.set([0, 1, 0, this.st.dip, this.st.profile, 1, 2, ES_SIZE, 1]);
+        out.set([0, 3, 13, this.st.dip, this.st.profile, 1, 2, ES_SIZE, 1]); // demo gedraagt zich als firmware 0.3.13 (4 profielen)
         out.set(new TextEncoder().encode('RevB0'), 9); out.set(new TextEncoder().encode(this.name), 17);
         out.set(new TextEncoder().encode('demo'), 33);
         out[53] = this.role;
@@ -379,7 +392,7 @@ export class DemoDevice extends EventTarget {
         // alleen de demo; een echte print controleert de code zelf (hash in de firmware)
         if (new TextDecoder().decode(p) !== 'demo') { await new Promise((r) => setTimeout(r, 500)); throw new Error(ERRNO[13]); }
         this.role = 2; return new Uint8Array([2]);
-      case OP.FACTORY: this.es = [esDefaults(), esDefaults(), esDefaults()]; this.remotes = []; return new Uint8Array(0);
+      case OP.FACTORY: this.es = Array.from({ length: PROFILE_COUNT }, esDefaults); this.remotes = []; return new Uint8Array(0);
       case OP.STATUS_KEY: this.skey ||= crypto.getRandomValues(new Uint8Array(16)); if (p[0] === 1) this.skey = crypto.getRandomValues(new Uint8Array(16)); return this.skey;
       case OP.FORGET_PHONES: return new Uint8Array(0);
       case OP.LOG_COUNT: return new Uint8Array([this.log.length & 255, this.log.length >> 8]);
@@ -453,7 +466,7 @@ export class DemoDevice extends EventTarget {
         if (p[0] === 1) this.st.rain = v ? 1 : 0;
         if (p[0] === 2) this.st.accu = v;
         if (p[0] === 3) this.posMs = (v / 100) * this.travel;
-        if (p[0] === 5) { this.st.dip = v & 0x0f; this.st.flags = v & 8 ? this.st.flags | FLAGS.DEADMAN : this.st.flags & ~FLAGS.DEADMAN; }
+        if (p[0] === 5) { this.st.dip = v & 0x0f; this.st.profile = profileFromDip(this.st.dip); this.st.flags = v & 8 ? this.st.flags | FLAGS.DEADMAN : this.st.flags & ~FLAGS.DEADMAN; }
         return new Uint8Array(0);
       }
       case OP.SET_PIN: if (this.role < 2) throw new Error(ERRNO[1]); return new Uint8Array([0x40, 0xe2, 0x01, 0]);

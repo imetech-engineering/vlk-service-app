@@ -1,6 +1,6 @@
 // help.js - naslag: foutcodes, led- en pieppatronen van de print, met oorzaken en oplossingen.
 // Vaste tekst, dus ook zonder verbinding en zonder internet te lezen.
-// Bron: firmware 0.3.11 (ui.c, control.c fault_code(), blupair.c). Wijzigt de firmware een patroon,
+// Bron: firmware 0.3.11 (ui.c, control.c fault_code(), blupair.c), DIP-profielen 0.3.13. Wijzigt de firmware een patroon,
 // werk dan dit bestand bij.
 // IMeTech Engineering, project 5008
 
@@ -36,9 +36,9 @@ export const FAULT_HELP = [
     causes: ['Motor niet aangesloten op M1, stekker los of draadbreuk', 'Motor defect', 'Stroomsensor defect (fout in de print)'],
     fix: 'Controleer motor en bedrading. In de app zie je welke van de twee het is. "Geen motorstroom" verdwijnt na een goede rit; het nulpunt wis je met Fouten wissen. Komt het nulpunt terug: IMeTech bellen.' },
   { n: 9, name: 'DIP-stand of loopstroom klopt niet',
-    what: 'DIP 1 uit en 2 aan is een gereserveerde stand, of de loopstroom was minder dan de helft of meer dan het dubbele van de kalibratie van dit profiel.',
+    what: 'De loopstroom was minder dan de helft of meer dan het dubbele van de kalibratie van dit profiel. Firmware tot en met 0.3.12 geeft deze code ook bij DIP 1 uit en 2 aan (toen een gereserveerde stand).',
     causes: ['DIP 1 en 2 passen niet bij het aantal motoren', 'DIP omgezet na het kalibreren (elk profiel heeft een eigen kalibratie)', 'Andere motor of last dan bij het kalibreren'],
-    fix: 'DIP 1+2: beide uit = 1 motor, alleen 1 aan = twinmotor, beide aan = 3 motoren + M-COM. Klopt de DIP-stand, kalibreer dit profiel dan opnieuw. Blijft staan tot je de fouten wist (of de print herstart).' },
+    fix: 'DIP 1+2: beide uit = 1 motor, alleen 2 aan = 2 motoren zonder M-COM, alleen 1 aan = twinmotor, beide aan = 3 motoren + M-COM. Klopt de DIP-stand, kalibreer dit profiel dan opnieuw. Blijft staan tot je de fouten wist (of de print herstart).' },
 ];
 
 export const LED1_HELP = [
@@ -69,8 +69,8 @@ export const BEEP_HELP = [
 export const DIP_PROFILE_HELP = [
   ['1 uit, 2 uit', '1 motor.'],
   ['1 aan, 2 uit', 'Twinmotor.'],
+  ['1 uit, 2 aan', '2 motoren zonder M-COM (firmware 0.3.13 en nieuwer). Met oudere firmware is dit een gereserveerde stand: de print gedraagt zich dan als 1 motor en geeft foutcode 9x.'],
   ['1 aan, 2 aan', '3 motoren + M-COM.'],
-  ['1 uit, 2 aan', 'Bestaat niet (gereserveerd). De print gedraagt zich als 1 motor en geeft foutcode 9x.'],
 ];
 export const DIP_OTHER_HELP = [
   ['DIP 3 aan', '12 V-uitgang (CN2) in gebruik: de uitgang staat aan. Bij een te lage accu schakelt de print hem uit. De 24 V-uitgang stel je in de app in (Instellingen), niet met een DIP.'],
@@ -81,6 +81,7 @@ export const DIP_OTHER_HELP = [
 export const DIP_NOTES = [
   'De print leest de DIP-schakelaars bij het opstarten en daarna elke 2 seconden, maar alleen als de motor stilstaat. Herstarten is niet nodig. Een wijziging komt in het foutlog ("DIP gewijzigd").',
   'Elk motorprofiel (DIP 1+2) heeft een eigen kalibratie en gevoeligheid. Zet je DIP 1 of 2 om, dan geldt de kalibratie van dat andere profiel; is die er nog niet, kalibreer dan opnieuw.',
+  'Bij de update naar firmware 0.3.13 blijven de kalibraties van 1 motor, twinmotor en 3 motoren staan. Het profiel 2 motoren is nieuw en moet je eenmalig kalibreren.',
   'Past de loopstroom niet bij de kalibratie van het gekozen profiel (minder dan de helft of meer dan het dubbele), dan geeft de print foutcode 9x. Meestal staat DIP 1+2 dan niet goed voor het aantal motoren.',
   'Met DIP 4 aan: kalibreren in de app kan niet (de motor moet zelf uitlopen), via de Shelly-gateway werkt alleen STOP, de duurtest opent niet, en automatisch sluiten bij regen of lage accu gebeurt alleen als "Automatisch sluiten met DIP 4" aan staat (dan met 5 s waarschuwing: 5 piepen).',
   'Zet DIP 4 dus uit om te kalibreren en zet hem daarna terug in de stand voor de klant.',
