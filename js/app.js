@@ -12,7 +12,7 @@ import { initEindtest } from './eindtest.js';
 import { gatewayScript, GATEWAY_SCRIPT_VERSION } from './gateway.js';
 import { renderHelp, ledCodes } from './help.js';
 
-export const APP_VERSION = '0.4.3'; // gelijk houden met sw.js
+export const APP_VERSION = '0.4.4'; // gelijk houden met sw.js
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const btnHtml = (icon, text) => `${ICON[icon] || ''}<span>${text}</span>`;
@@ -101,7 +101,7 @@ function showTab(name) {
   localStorage.setItem('vlk-tab', name);
   if (name === 'live') chart.draw();
   if (name === 'calib') { renderReplayRuns(); rpChart.draw(); }
-  if (name === 'help') renderHelp($('help-root'), dev && status ? ledCodes(status.faults) : []);
+  if (name === 'help') renderHelp($('help-root'), dev && status ? ledCodes(status.faults) : [], dev && status ? status.dip : null);
 }
 for (const [id, icon, label] of TABS) {
   const b = el('button', '', btnHtml(icon, label));
@@ -1617,7 +1617,7 @@ function renderDiag() {
   box.innerHTML = '';
   const nErr = items.filter((i) => i.sev === 'err').length;
   $('diag-count').textContent = nErr ? `${nErr} fout${nErr > 1 ? 'en' : ''}` : '';
-  if (!$('tab-help').hidden) renderHelp($('help-root'), status ? ledCodes(status.faults) : []);
+  if (!$('tab-help').hidden) renderHelp($('help-root'), status ? ledCodes(status.faults) : [], status && dev ? status.dip : null);
   for (const it of items) {
     const d = el('div', `diag-item ${it.sev}`);
     const t = el('div', 't'); t.textContent = it.title;

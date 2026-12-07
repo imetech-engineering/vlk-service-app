@@ -65,6 +65,27 @@ export const BEEP_HELP = [
   ['5 lange piepen', 'Waarschuwing: de koepel sluit over 5 s automatisch (regen of accu, met DIP 4 aan).'],
 ];
 
+// DIP-schakelaars op de print (control.c read_dip): 1+2 motorprofiel, 3 12 V-uitgang, 4 dodemans
+export const DIP_PROFILE_HELP = [
+  ['1 uit, 2 uit', '1 motor.'],
+  ['1 aan, 2 uit', 'Twinmotor.'],
+  ['1 aan, 2 aan', '3 motoren + M-COM.'],
+  ['1 uit, 2 aan', 'Bestaat niet (gereserveerd). De print gedraagt zich als 1 motor en geeft foutcode 9x.'],
+];
+export const DIP_OTHER_HELP = [
+  ['DIP 3 aan', '12 V-uitgang (CN2) in gebruik: de uitgang staat aan. Bij een te lage accu schakelt de print hem uit. De 24 V-uitgang stel je in de app in (Instellingen), niet met een DIP.'],
+  ['DIP 3 uit', '12 V-uitgang uit.'],
+  ['DIP 4 aan', 'Dodemansbediening: OPEN en DICHT werken alleen zolang de knop wordt vastgehouden (afstandsbediening, bedrade ingang of app); loslaten is STOP. Een korte druk wordt geweigerd met 1 lange piep.'],
+  ['DIP 4 uit', 'Gewone bediening: één druk en de koepel loopt zelf door tot de eindstand.'],
+];
+export const DIP_NOTES = [
+  'De print leest de DIP-schakelaars bij het opstarten en daarna elke 2 seconden, maar alleen als de motor stilstaat. Herstarten is niet nodig. Een wijziging komt in het foutlog ("DIP gewijzigd").',
+  'Elk motorprofiel (DIP 1+2) heeft een eigen kalibratie en gevoeligheid. Zet je DIP 1 of 2 om, dan geldt de kalibratie van dat andere profiel; is die er nog niet, kalibreer dan opnieuw.',
+  'Past de loopstroom niet bij de kalibratie van het gekozen profiel (minder dan de helft of meer dan het dubbele), dan geeft de print foutcode 9x. Meestal staat DIP 1+2 dan niet goed voor het aantal motoren.',
+  'Met DIP 4 aan: kalibreren in de app kan niet (de motor moet zelf uitlopen), via de Shelly-gateway werkt alleen STOP, de duurtest opent niet, en automatisch sluiten bij regen of lage accu gebeurt alleen als "Automatisch sluiten met DIP 4" aan staat (dan met 5 s waarschuwing: 5 piepen).',
+  'Zet DIP 4 dus uit om te kalibreren en zet hem daarna terug in de stand voor de klant.',
+];
+
 export const APP_ONLY_HELP = [
   ['Regensensor ontbreekt', 'Gereserveerde melding; firmware 0.3.11 zet hem nog niet.'],
   ['Watchdog-herstart', 'Gereserveerde melding; firmware 0.3.11 zet hem nog niet.'],
@@ -78,7 +99,8 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const table = (rows) => `<div class="help-table">${rows.map(([a, b]) => `<div class="help-row"><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('')}</div>`;
 
 // activeCodes: led-codes van fouten die nu op de verbonden print staan (worden gemarkeerd)
-export function renderHelp(root, activeCodes = []) {
+export function renderHelp(root, activeCodes = [], dip = null) {
+  const dipNow = dip === null ? '' : `<p class="note">Deze print nu: DIP 1 ${dip & 1 ? 'aan' : 'uit'}, 2 ${dip & 2 ? 'aan' : 'uit'}, 3 ${dip & 4 ? 'aan' : 'uit'}, 4 ${dip & 8 ? 'aan' : 'uit'}.</p>`;
   const faults = FAULT_HELP.map((f) => `<details class="help-fault${activeCodes.includes(f.n) ? ' active' : ''}"${activeCodes.includes(f.n) ? ' open' : ''}>
       <summary><span class="help-n">${f.n}x</span><span>${esc(f.name)}${activeCodes.includes(f.n) ? ' <em>(nu actief)</em>' : ''}</span></summary>
       <p>${esc(f.what)}</p>
@@ -89,6 +111,11 @@ export function renderHelp(root, activeCodes = []) {
     <div class="panel"><h3>Foutcodes (LED1 op de print)</h3>
       <p class="muted small-text">Bij een fout knippert LED1 een aantal keer en pauzeert dan 1 seconde. Tel de knippers. Staan er meer fouten tegelijk, dan toont de led alleen de bovenste uit deze lijst; de app toont ze allemaal (tab Live). Tik op een regel voor oorzaken en oplossing.</p>
       ${faults}
+    </div>
+    <div class="panel"><h3>DIP-schakelaars</h3>${dipNow}
+      <p class="muted small-text">DIP 1 en 2: motorprofiel</p>${table(DIP_PROFILE_HELP)}
+      <p class="muted small-text">DIP 3 en 4</p>${table(DIP_OTHER_HELP)}
+      <p class="muted small-text">Goed om te weten</p><ul class="steps">${DIP_NOTES.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
     </div>
     <div class="panel"><h3>LED1 op de print</h3>${table(LED1_HELP)}</div>
     <div class="panel"><h3>Externe led</h3>${table(EXT_HELP)}</div>
